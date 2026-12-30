@@ -296,6 +296,13 @@ mod tests {
 		)
 	}
 
+	fn did_save(uri_str: &str) -> Notification {
+		Notification::new(
+			DidSaveTextDocument::METHOD.to_string(),
+			json!({ "textDocument": { "uri": uri_str } }),
+		)
+	}
+
 	fn configuration_change(settings: serde_json::Value) -> Notification {
 		Notification::new(
 			DidChangeConfiguration::METHOD.to_string(),
@@ -396,10 +403,7 @@ mod tests {
 
 		handle_notification(
 			&client,
-			Notification::new(
-				DidSaveTextDocument::METHOD.to_string(),
-				json!({ "textDocument": { "uri": TEST_URI } }),
-			),
+			did_save(TEST_URI),
 			&mut workspace,
 			&mut quiet_state(),
 		);
@@ -417,15 +421,7 @@ mod tests {
 		let mut state = quiet_state();
 		state.makensis_path = Some("/no/such/binary/makensis".into());
 
-		handle_notification(
-			&client,
-			Notification::new(
-				DidSaveTextDocument::METHOD.to_string(),
-				json!({ "textDocument": { "uri": TEST_URI } }),
-			),
-			&mut workspace,
-			&mut state,
-		);
+		handle_notification(&client, did_save(TEST_URI), &mut workspace, &mut state);
 
 		let logged = client.notifications::<LogMessageParams>(LogMessage::METHOD);
 		assert_eq!(logged.len(), 1);
