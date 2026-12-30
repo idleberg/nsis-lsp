@@ -1,9 +1,12 @@
-//! Fixtures the handler tests share.
+//! Fixtures the tests share: mostly for the handlers, plus a script on disk and
+//! a stand-in compiler for the tests that reach outside the process.
 //!
 //! Each handler is tested through the LSP params a client would actually send,
 //! and building those by hand is most of the noise in a handler test. Splitting
 //! the handlers apart put the same fixtures in eight modules at once, so they
 //! live here instead.
+
+use std::path::PathBuf;
 
 use lsp_types::{
 	Position, ReferenceContext, ReferenceParams, RenameParams, TextDocumentIdentifier,
@@ -68,4 +71,46 @@ pub fn quiet_state() -> LspState {
 	let mut state = LspState::from_options(InitOptions::default());
 	state.makensis_path = None;
 	state
+}
+
+/// A server whose compiler is the stand-in, which fails where a test says so.
+#[cfg(unix)]
+pub fn state_with_compiler() -> LspState {
+	let mut state = quiet_state();
+	state.makensis_path =
+		Some(concat!(env!("CARGO_MANIFEST_DIR"), "/src/testing/makensis.sh").into());
+	state
+}
+
+/// A script on disk, in a directory of its own that goes when the value does.
+pub struct ScriptFile {
+	dir: PathBuf,
+}
+
+impl ScriptFile {
+	/// `test` names the directory, so it has to be unique among the tests.
+	pub fn new(test: &str, content: &[u8]) -> Self {
+		let dir = std::env::temp_dir().join(format!("nsis-lsp-{}-{test}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		let script = Self { dir };
+		std::fs::write(script.path(), content).unwrap();
+		script
+	}
+
+	/// Has the stand-in compiler reject the script with `stderr`.
+	#[cfg(unix)]
+	pub fn rejected_with(self, stderr: &str) -> Self {
+		std::fs::write(format!("{}.stderr", self.path()), stderr).unwrap();
+		self
+	}
+
+	pub fn path(&self) -> String {
+		self.dir.join("test.nsi").to_str().unwrap().to_string()
+	}
+}
+
+impl Drop for ScriptFile {
+	fn drop(&mut self) {
+		std::fs::remove_dir_all(&self.dir).ok();
+	}
 }

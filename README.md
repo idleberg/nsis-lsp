@@ -72,6 +72,22 @@ The language server accepts settings via LSP `initializationOptions`:
 Indentation is not configurable here — the formatter takes it from the `tabSize`
 and `insertSpaces` values the editor sends with each formatting request.
 
+## Checking a script
+
+To see what the server finds in a script without opening an editor, for example in CI or for a bug report:
+
+```sh
+nsis-lsp --check installer.nsi
+```
+
+Diagnostics are printed to stdout as `file:line:column: severity: message`, everything else goes to stderr. The check uses the default settings and the `makensis` found in `PATH`.
+
+| Exit code | Meaning                                                                     |
+| --------- | --------------------------------------------------------------------------- |
+| `0`       | No problems found                                                           |
+| `1`       | At least one warning or error, even if the check was incomplete             |
+| `2`       | Nothing found, but the check is incomplete (no `makensis`, unreadable file) |
+
 ## Integrations
 
 The following Editor extensions integrate `nsis-lsp`:

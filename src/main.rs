@@ -1,3 +1,4 @@
+mod check;
 mod cli;
 mod client;
 mod compiler;
@@ -13,6 +14,8 @@ mod workspace;
 
 #[cfg(test)]
 mod testing;
+
+use std::io::{stderr, stdout};
 
 use lsp_server::{Connection, Message, Notification, Request};
 use lsp_types::{
@@ -47,7 +50,12 @@ use clap::Parser;
 
 fn main() {
 	// Exits on --version, --help, or an unrecognised argument.
-	Cli::parse();
+	let cli = Cli::parse();
+
+	if let Some(file) = &cli.check {
+		let state = LspState::from_options(InitOptions::default());
+		std::process::exit(check::run(file, &state, &mut stdout(), &mut stderr()));
+	}
 
 	let (connection, io_threads) = Connection::stdio();
 
@@ -248,10 +256,7 @@ fn run_compiler_diagnostics(client: &impl Client, state: &LspState, doc: &Docume
 	};
 
 	let mut all_diagnostics = doc.diagnostics.clone();
-	all_diagnostics.extend(diagnostics::parse_warnings(&output.stdout));
-	if let Some(diag) = diagnostics::parse_error(&output.stderr) {
-		all_diagnostics.push(diag);
-	}
+	all_diagnostics.extend(diagnostics::from_output(&output));
 
 	client.publish_diagnostics(doc.uri.clone(), all_diagnostics);
 }
@@ -432,6 +437,42 @@ mod tests {
 
 		assert!(client.shown_messages().is_empty());
 		assert!(client.diagnostics().is_empty());
+	}
+
+	/// The client replaces the whole set on every publish, so what the text
+	/// implies has to come along with what the compiler said.
+	#[cfg(unix)]
+	#[test]
+	fn saving_adds_the_compiler_error_to_the_deprecation_warnings() {
+		let text = "SubSection foo\n\tBogus\n";
+		let script = testing::ScriptFile::new("save", text.as_bytes()).rejected_with(
+			"Invalid command: \"Bogus\"\nError in script \"test.nsi\" on line 2 -- aborting creation process\n",
+		);
+		let script_uri = format!("file://{}", script.path());
+		let client = Recorder::new();
+		let mut workspace = workspace_with(&[(&script_uri, text)]);
+
+		handle_notification(
+			&client,
+			did_save(&script_uri),
+			&mut workspace,
+			&mut testing::state_with_compiler(),
+		);
+
+		let published = client.diagnostics();
+		assert_eq!(published.len(), 1);
+		let found: Vec<_> = published[0]
+			.diagnostics
+			.iter()
+			.map(|d| (d.range.start.line, d.message.as_str()))
+			.collect();
+		assert_eq!(
+			found,
+			[
+				(0, "'SubSection' is deprecated. Use 'SectionGroup' instead."),
+				(1, "Invalid command: \"Bogus\""),
+			]
+		);
 	}
 
 	#[test]

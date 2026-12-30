@@ -2,6 +2,8 @@ use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use regex::Regex;
 use std::sync::LazyLock;
 
+use crate::compiler::CompilerOutput;
+
 // Anchored because a full compile repeats every warning, indented, in a closing
 // summary, where the text of a `!warning` would match a second time.
 static WARNING_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
@@ -15,7 +17,14 @@ static ERROR_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 	.unwrap()
 });
 
-pub fn parse_warnings(stdout: &str) -> Vec<Diagnostic> {
+/// Everything the compiler said about a line of the script.
+pub fn from_output(output: &CompilerOutput) -> Vec<Diagnostic> {
+	let mut diagnostics = parse_warnings(&output.stdout);
+	diagnostics.extend(parse_error(&output.stderr));
+	diagnostics
+}
+
+fn parse_warnings(stdout: &str) -> Vec<Diagnostic> {
 	stdout
 		.lines()
 		.filter_map(|line| {
@@ -29,7 +38,7 @@ pub fn parse_warnings(stdout: &str) -> Vec<Diagnostic> {
 		.collect()
 }
 
-pub fn parse_error(stderr: &str) -> Option<Diagnostic> {
+fn parse_error(stderr: &str) -> Option<Diagnostic> {
 	let caps = ERROR_PATTERN.captures(stderr)?;
 	Some(make_diagnostic(
 		caps["message"].trim(),

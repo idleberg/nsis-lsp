@@ -47,6 +47,8 @@ There is no parser. Every feature works line-by-line over the raw text:
 
 `deprecation::scan` runs on open/change and needs nothing but the text. Compiler diagnostics run on save only, shell out to `makensis` ([compiler.rs](src/compiler.rs)) with `-PPO`/`-SAFEPPO` per `diagnostics.preprocess_mode`, and are parsed by [diagnostics.rs](src/diagnostics.rs); they need a file on disk, so they are merged on top at publish time rather than stored on the `Document`. When no `makensis` is found the server logs a warning once and stays silent thereafter.
 
+[check.rs](src/check.rs) runs both layers once for `nsis-lsp --check <file>` and prints the result instead of publishing it. No server starts, so it works on a path and bytes from disk, without a client, workspace or URI. `diagnostics::from_output` is the one place compiler output becomes diagnostics, for a save and a check alike.
+
 [deprecation.rs](src/deprecation.rs) owns the diagnostic, the hover and the quickfix for deprecated commands as one feature over one table. The canonical command name travels in `Diagnostic::data` and the diagnostic is tagged with `code: "deprecated-command"` — `deprecation::fix` answers only for its own diagnostics and never parses the human-readable message.
 
 ### Formatting

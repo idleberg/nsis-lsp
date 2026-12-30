@@ -19,6 +19,9 @@ impl PreprocessMode {
 }
 
 pub struct CompilerOutput {
+	/// Whether `makensis` accepted the script. A failure it blames on no line is
+	/// only visible here, since there is nothing in the output to point at.
+	pub success: bool,
 	pub stdout: String,
 	pub stderr: String,
 }
@@ -55,6 +58,7 @@ pub fn run_makensis(
 		.map_err(|e| format!("failed to run makensis: {e}"))?;
 
 	Ok(CompilerOutput {
+		success: output.status.success(),
 		stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
 		stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
 	})
