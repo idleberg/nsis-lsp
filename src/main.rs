@@ -238,9 +238,13 @@ fn run_compiler_diagnostics(client: &impl Client, state: &LspState, doc: &Docume
 		return;
 	};
 
-	let Ok(output) = compiler::run_makensis(makensis_path, &file_path, &state.preprocess_mode)
-	else {
-		return;
+	let output = match compiler::run_makensis(makensis_path, &file_path, &state.preprocess_mode) {
+		Ok(output) => output,
+		Err(message) => {
+			// To the log and not a pop-up, which would return on every save.
+			client.log(MessageType::ERROR, &message);
+			return;
+		}
 	};
 
 	let mut all_diagnostics = doc.diagnostics.clone();
@@ -263,8 +267,8 @@ mod tests {
 	use super::*;
 
 	use client::Recorder;
-	use lsp_types::Hover;
-	use lsp_types::notification::Notification as _;
+	use lsp_types::notification::{LogMessage, Notification as _};
+	use lsp_types::{Hover, LogMessageParams};
 	use serde_json::json;
 	use testing::{TEST_URI, position_params, quiet_state, uri, workspace_with};
 
@@ -401,6 +405,37 @@ mod tests {
 		);
 
 		assert!(client.is_silent());
+	}
+
+	/// A script that was never compiled must not pass for a clean one. The
+	/// failure stays in the log because a pop-up would return on every save, and
+	/// nothing is published, so the client keeps the diagnostics it has.
+	#[test]
+	fn saving_with_a_compiler_that_does_not_start_logs_the_reason() {
+		let client = Recorder::new();
+		let mut workspace = workspace_with(&[(TEST_URI, "SubSection foo")]);
+		let mut state = quiet_state();
+		state.makensis_path = Some("/no/such/binary/makensis".into());
+
+		handle_notification(
+			&client,
+			Notification::new(
+				DidSaveTextDocument::METHOD.to_string(),
+				json!({ "textDocument": { "uri": TEST_URI } }),
+			),
+			&mut workspace,
+			&mut state,
+		);
+
+		let logged = client.notifications::<LogMessageParams>(LogMessage::METHOD);
+		assert_eq!(logged.len(), 1);
+		assert_eq!(logged[0].typ, MessageType::ERROR);
+		// The reason itself is worded by the operating system.
+		let reason = logged[0].message.strip_prefix("failed to run makensis: ");
+		assert!(reason.is_some_and(|reason| !reason.is_empty()));
+
+		assert!(client.shown_messages().is_empty());
+		assert!(client.diagnostics().is_empty());
 	}
 
 	#[test]
