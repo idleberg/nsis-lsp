@@ -2,8 +2,11 @@ use lsp_types::{Diagnostic, DiagnosticSeverity, Position, Range};
 use regex::Regex;
 use std::sync::LazyLock;
 
-static WARNING_PATTERN: LazyLock<Regex> =
-	LazyLock::new(|| Regex::new(r"warning: (?<message>.*) \((?<file>.*?):(?<line>\d+)\)").unwrap());
+// Anchored because a full compile repeats every warning, indented, in a closing
+// summary, where the text of a `!warning` would match a second time.
+static WARNING_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
+	Regex::new(r"^warning(?: \d+)?: (?<message>.*) \((?<file>.*?):(?<line>\d+)\)$").unwrap()
+});
 
 static ERROR_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
 	Regex::new(
@@ -57,6 +60,33 @@ mod tests {
 		assert_eq!(warnings.len(), 1);
 		assert_eq!(warnings[0].range.start.line, 4);
 		assert_eq!(warnings[0].message, "unknown variable \"NOPE\"");
+	}
+
+	#[test]
+	fn reports_each_located_warning_once() {
+		let stdout = r#"warning: !warning: careful (w3.nsi:1)
+warning 6000: unknown variable/constant "nope" detected, ignoring (w3.nsi:5)
+warning 6001: Variable "unused" not referenced or never set, wasting memory!
+
+3 warnings:
+  !warning: careful (w3.nsi:1)
+  6000: unknown variable/constant "nope" detected, ignoring (w3.nsi:5)
+  6001: Variable "unused" not referenced or never set, wasting memory!
+"#;
+		let warnings: Vec<_> = parse_warnings(stdout)
+			.into_iter()
+			.map(|w| (w.range.start.line, w.message))
+			.collect();
+		assert_eq!(
+			warnings,
+			[
+				(0, "!warning: careful".to_string()),
+				(
+					4,
+					"unknown variable/constant \"nope\" detected, ignoring".to_string()
+				),
+			]
+		);
 	}
 
 	#[test]
