@@ -1,7 +1,7 @@
 //! The client end of the connection.
 //!
 //! Everything the server says outwards goes through `Client`: responses to
-//! requests, diagnostics, log lines, and pop-up messages. `Stdio` writes them to
+//! requests, diagnostics, log lines, and pop-up messages. `Wire` writes them to
 //! the real LSP connection; `Recorder` keeps them in memory so a test can drive
 //! a handler and read back what the client would have been told.
 
@@ -64,22 +64,22 @@ pub trait Client {
 	}
 }
 
-/// The client on the other end of stdin/stdout.
+/// The client on the other end of the connection, be that stdio or a socket.
 ///
 /// Sends are best-effort: once the client has hung up there is nothing useful
 /// left to do about a failed write, and the message loop ends on its own when
 /// the receiver closes.
-pub struct Stdio<'a> {
+pub struct Wire<'a> {
 	connection: &'a Connection,
 }
 
-impl<'a> Stdio<'a> {
+impl<'a> Wire<'a> {
 	pub fn new(connection: &'a Connection) -> Self {
 		Self { connection }
 	}
 }
 
-impl Client for Stdio<'_> {
+impl Client for Wire<'_> {
 	fn send_response(&self, id: RequestId, result: serde_json::Value) {
 		let response = Response {
 			id,

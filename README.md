@@ -72,6 +72,16 @@ The language server accepts settings via LSP `initializationOptions`:
 Indentation is not configurable here — the formatter takes it from the `tabSize`
 and `insertSpaces` values the editor sends with each formatting request.
 
+## Transports
+
+The server speaks LSP over stdio unless told otherwise. The socket flags only ever use `127.0.0.1`.
+
+```sh
+nsis-lsp               # stdio, for editors that start the server themselves
+nsis-lsp --socket 6009 # connects to an editor that is already listening, e.g. vscode-languageclient
+nsis-lsp --port 6009   # listens and serves the first client to connect, e.g. when the server runs under a debugger
+```
+
 ## Checking a script
 
 To see what the server finds in a script without opening an editor, for example in CI or for a bug report:

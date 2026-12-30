@@ -33,8 +33,8 @@ use lsp_types::{
 	},
 };
 
-use cli::Cli;
-use client::{Client, Stdio};
+use cli::{Cli, Transport};
+use client::{Client, Wire};
 use handlers::code_action::handle_code_actions;
 use handlers::completion::handle_completion;
 use handlers::formatting::{handle_formatting, publish_format_error};
@@ -48,6 +48,11 @@ use workspace::{Document, Workspace};
 
 use clap::Parser;
 
+/// The only address the server ever uses. It is deliberately not a setting: the
+/// server asks nobody who they are and runs whichever `makensis` a client names,
+/// so it must stay out of reach of other machines.
+const LOOPBACK: &str = "127.0.0.1";
+
 fn main() {
 	// Exits on --version, --help, or an unrecognised argument.
 	let cli = Cli::parse();
@@ -57,7 +62,18 @@ fn main() {
 		std::process::exit(check::run(file, &state, &mut stdout(), &mut stderr()));
 	}
 
-	let (connection, io_threads) = Connection::stdio();
+	let opened = match cli.transport() {
+		Transport::Stdio => Ok(Connection::stdio()),
+		Transport::Connect(port) => Connection::connect((LOOPBACK, port))
+			.map_err(|error| format!("Can't connect to {LOOPBACK}:{port}: {error}")),
+		Transport::Listen(port) => Connection::listen((LOOPBACK, port))
+			.map_err(|error| format!("Can't listen on {LOOPBACK}:{port}: {error}")),
+	};
+	let (connection, io_threads) = opened.unwrap_or_else(|message| {
+		// There is no client to tell yet.
+		eprintln!("{message}");
+		std::process::exit(1);
+	});
 
 	let capabilities = ServerCapabilities {
 		document_formatting_provider: Some(OneOf::Left(true)),
@@ -108,7 +124,7 @@ fn main() {
 		.unwrap_or_default();
 
 	let mut state = LspState::from_options(options);
-	let client = Stdio::new(&connection);
+	let client = Wire::new(&connection);
 
 	client.log(
 		MessageType::INFO,
